@@ -2,6 +2,8 @@
 
 namespace App\Domain\Organization\Services;
 
+use App\Domain\Employee\Models\Employee;
+use App\Domain\Identity\Models\User;
 use App\Domain\Identity\Services\PermissionRegistrar;
 use App\Domain\Organization\Exceptions\MissingCompanyContextException;
 use App\Domain\Organization\Models\Company;
@@ -16,10 +18,26 @@ class CompanyContext
 
     private bool $impersonating = false;
 
+    /**
+     * Cache profil karyawan aktif per "company_id:user_id" selama satu siklus request.
+     *
+     * @var array<string, Employee|null>
+     */
+    private array $employeeCache = [];
+
     public function set(?Company $company, bool $impersonating = false): void
     {
+        if ($this->company?->getKey() !== $company?->getKey()) {
+            $this->employeeCache = [];
+        }
+
         $this->company = $company;
         $this->impersonating = $company !== null && $impersonating;
+
+        app(PostgresRlsManager::class)->setCompany(
+            $this->company?->getKey(),
+            $this->impersonating,
+        );
     }
 
     public function setById(int $companyId, bool $impersonating = false): Company
@@ -57,11 +75,37 @@ class CompanyContext
         return $this->impersonating;
     }
 
+    public function employeeForUser(User $user): ?Employee
+    {
+        $companyId = $this->id();
+
+        if ($companyId === null) {
+            return null;
+        }
+
+        $cacheKey = $companyId.':'.$user->id;
+
+        if (array_key_exists($cacheKey, $this->employeeCache)) {
+            return $this->employeeCache[$cacheKey];
+        }
+
+        return $this->employeeCache[$cacheKey] = Employee::query()
+            ->where('user_id', $user->id)
+            ->first();
+    }
+
+    public function forgetEmployeeCache(): void
+    {
+        $this->employeeCache = [];
+    }
+
     public function clear(): void
     {
         $this->company = null;
         $this->impersonating = false;
+        $this->employeeCache = [];
         app(PermissionRegistrar::class)->flush();
+        app(PostgresRlsManager::class)->clearCompany();
     }
 
     /**

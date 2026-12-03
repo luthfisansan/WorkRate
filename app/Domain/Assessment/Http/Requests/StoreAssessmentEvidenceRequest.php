@@ -21,7 +21,12 @@ class StoreAssessmentEvidenceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'max:10240'],
+            'file' => [
+                'required',
+                'file',
+                'max:10240',
+                'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,txt,csv,zip',
+            ],
             'description' => ['nullable', 'string', 'max:500'],
         ];
     }

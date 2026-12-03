@@ -47,8 +47,10 @@ class AssessmentController extends Controller
             ->with([
                 'employee.department:id,name',
                 'employee.position:id,name',
+                'employee.supervisorAssignments:id,employee_id,supervisor_id,effective_from,effective_until',
                 'period.template:id,name,version',
                 'details:id,assessment_id,raw_value',
+                'evaluations:id,assessment_id,evaluator_id',
             ])
             ->when(! $canSeeAll && ! $isSupervisorOnly, function ($query) use ($actorEmployee): void {
                 if ($actorEmployee === null) {

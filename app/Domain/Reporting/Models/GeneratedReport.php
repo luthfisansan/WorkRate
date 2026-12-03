@@ -14,7 +14,6 @@ class GeneratedReport extends Model
     use BelongsToCompany;
 
     protected $fillable = [
-        'company_id',
         'user_id',
         'report_type',
         'parameters',

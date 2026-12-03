@@ -2,17 +2,21 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Assessment\Enums\AssessmentApprovalDecision;
 use App\Domain\Assessment\Enums\AssessmentPeriodStatus;
 use App\Domain\Assessment\Enums\AssessmentStatus;
 use App\Domain\Assessment\Enums\CriterionType;
 use App\Domain\Assessment\Enums\IndicatorSourceType;
 use App\Domain\Assessment\Enums\TemplateStatus;
+use App\Domain\Assessment\Models\AssessmentApproval;
+use App\Domain\Assessment\Models\AssessmentCalculationRun;
 use App\Domain\Assessment\Models\AssessmentCategory;
 use App\Domain\Assessment\Models\AssessmentDetail;
 use App\Domain\Assessment\Models\AssessmentFormulaConfig;
 use App\Domain\Assessment\Models\AssessmentIndicator;
 use App\Domain\Assessment\Models\AssessmentIndicatorValue;
 use App\Domain\Assessment\Models\AssessmentPeriod;
+use App\Domain\Assessment\Models\AssessmentScoreSnapshot;
 use App\Domain\Assessment\Models\AssessmentTemplate;
 use App\Domain\Assessment\Models\EmployeeAssessment;
 use App\Domain\Attendance\Enums\ApprovalStatus;
@@ -86,65 +90,96 @@ class DatabaseSeeder extends Seeder
         $provisioner->provisionForCompany($companyA);
         $provisioner->provisionForCompany($companyB);
 
-        $adminUser = User::query()->updateOrCreate(
-            ['email' => 'admin@workrate.test'],
-            [
-                'name' => 'Budi Santoso',
-                'password' => 'password123',
-                'is_active' => true,
-                'email_verified_at' => now(),
-            ],
+        $adminUser = $this->upsertCompanyAccount(
+            company: $companyA,
+            email: 'admin@workrate.test',
+            name: 'Budi Santoso',
+            roleCode: RbacCatalog::ROLE_COMPANY_ADMIN,
         );
 
-        $adminMembership = CompanyUser::query()->updateOrCreate(
-            ['company_id' => $companyA->id, 'user_id' => $adminUser->id],
-            ['status' => CompanyUser::STATUS_ACTIVE],
+        $hrdUserA = $this->upsertCompanyAccount(
+            company: $companyA,
+            email: 'hrd@nusantara.test',
+            name: 'Dewi Kartika',
+            roleCode: RbacCatalog::ROLE_HRD,
         );
 
-        $companyAdminRoleA = Role::query()
-            ->where('company_id', $companyA->id)
-            ->where('code', RbacCatalog::ROLE_COMPANY_ADMIN)
-            ->firstOrFail();
-        $adminMembership->roles()->syncWithoutDetaching([$companyAdminRoleA->id]);
-
-        $superAdminUser = User::query()->updateOrCreate(
-            ['email' => 'superadmin@workrate.test'],
-            [
-                'name' => 'Rina Wijaya',
-                'password' => 'password123',
-                'is_active' => true,
-                'email_verified_at' => now(),
-            ],
+        $empUserA = $this->upsertCompanyAccount(
+            company: $companyA,
+            email: 'andi@nusantara.test',
+            name: 'Andi Kurniawan',
+            roleCode: RbacCatalog::ROLE_EMPLOYEE,
         );
 
+        $superAdminUser = $this->upsertCompanyAccount(
+            company: $companyB,
+            email: 'superadmin@workrate.test',
+            name: 'Rina Wijaya',
+            roleCode: RbacCatalog::ROLE_EMPLOYEE,
+        );
         $superAdminUser->platformRoles()->syncWithoutDetaching([$superAdminRole->id]);
 
-        $superAdminMembership = CompanyUser::query()->updateOrCreate(
-            ['company_id' => $companyB->id, 'user_id' => $superAdminUser->id],
+        $hrdUserB = $this->upsertCompanyAccount(
+            company: $companyB,
+            email: 'hrd@samudera.test',
+            name: 'Nadia Putri',
+            roleCode: RbacCatalog::ROLE_COMPANY_ADMIN,
+        );
+
+        $empUserB = $this->upsertCompanyAccount(
+            company: $companyB,
+            email: 'fajar@samudera.test',
+            name: 'Fajar Nugroho',
+            roleCode: RbacCatalog::ROLE_EMPLOYEE,
+        );
+
+        $this->seedCompanyA($companyA, $adminUser, $hrdUserA, $empUserA);
+        $this->seedCompanyB($companyB, $superAdminUser, $hrdUserB, $empUserB);
+    }
+
+    private function upsertCompanyAccount(Company $company, string $email, string $name, string $roleCode): User
+    {
+        $user = User::query()->updateOrCreate(
+            ['email' => $email],
+            [
+                'name' => $name,
+                'password' => 'password123',
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ],
+        );
+
+        $membership = CompanyUser::query()->updateOrCreate(
+            ['company_id' => $company->id, 'user_id' => $user->id],
             ['status' => CompanyUser::STATUS_ACTIVE],
         );
 
-        $employeeRoleB = Role::query()
-            ->where('company_id', $companyB->id)
-            ->where('code', RbacCatalog::ROLE_EMPLOYEE)
+        $role = Role::query()
+            ->where('company_id', $company->id)
+            ->where('code', $roleCode)
             ->firstOrFail();
-        $superAdminMembership->roles()->syncWithoutDetaching([$employeeRoleB->id]);
 
-        $this->seedCompanyOrganizationAndEmployees($companyA, $adminUser);
-        $this->seedCompanyB($companyB, $superAdminUser);
+        $membership->roles()->syncWithoutDetaching([$role->id]);
+
+        return $user;
     }
 
-    private function seedCompanyOrganizationAndEmployees(Company $companyA, User $adminUser): void
+    private function seedCompanyA(Company $companyA, User $adminUser, User $hrdUserA, User $empUserA): void
     {
-        app(CompanyContext::class)->runAs($companyA, function () use ($adminUser): void {
+        app(CompanyContext::class)->runAs($companyA, function () use ($adminUser, $hrdUserA, $empUserA): void {
             $deptIt = Department::query()->updateOrCreate(
                 ['code' => 'TECH'],
-                ['name' => 'Teknologi Informasi', 'parent_id' => null],
+                ['name' => 'IT', 'parent_id' => null],
             );
 
             $deptEng = Department::query()->updateOrCreate(
                 ['code' => 'ENG'],
                 ['name' => 'Pengembangan Produk', 'parent_id' => $deptIt->id],
+            );
+
+            $deptFinance = Department::query()->updateOrCreate(
+                ['code' => 'FIN'],
+                ['name' => 'Finance', 'parent_id' => null],
             );
 
             $deptHr = Department::query()->updateOrCreate(
@@ -160,6 +195,11 @@ class DatabaseSeeder extends Seeder
             $posEngineer = Position::query()->updateOrCreate(
                 ['code' => 'SWE'],
                 ['name' => 'Software Engineer', 'description' => 'Merancang dan membangun sistem aplikasi.'],
+            );
+
+            $posFinance = Position::query()->updateOrCreate(
+                ['code' => 'FIN-ANL'],
+                ['name' => 'Finance Analyst', 'description' => 'Menyusun laporan keuangan, anggaran, dan rekonsiliasi.'],
             );
 
             $posHr = Position::query()->updateOrCreate(
@@ -182,7 +222,7 @@ class DatabaseSeeder extends Seeder
             $empDev = Employee::query()->updateOrCreate(
                 ['employee_number' => 'NST-002'],
                 [
-                    'user_id' => null,
+                    'user_id' => $empUserA->id,
                     'name' => 'Andi Kurniawan',
                     'department_id' => $deptEng->id,
                     'position_id' => $posEngineer->id,
@@ -191,15 +231,27 @@ class DatabaseSeeder extends Seeder
                 ],
             );
 
-            Employee::query()->updateOrCreate(
+            $empHr = Employee::query()->updateOrCreate(
                 ['employee_number' => 'NST-003'],
                 [
-                    'user_id' => null,
+                    'user_id' => $hrdUserA->id,
                     'name' => 'Dewi Kartika',
                     'department_id' => $deptHr->id,
                     'position_id' => $posHr->id,
                     'join_date' => '2024-06-10',
-                    'employment_status' => Employee::STATUS_PROBATION,
+                    'employment_status' => Employee::STATUS_ACTIVE,
+                ],
+            );
+
+            $empFinance = Employee::query()->updateOrCreate(
+                ['employee_number' => 'NST-004'],
+                [
+                    'user_id' => null,
+                    'name' => 'Sari Puspita',
+                    'department_id' => $deptFinance->id,
+                    'position_id' => $posFinance->id,
+                    'join_date' => '2024-09-01',
+                    'employment_status' => Employee::STATUS_ACTIVE,
                 ],
             );
 
@@ -215,11 +267,23 @@ class DatabaseSeeder extends Seeder
             $project = Project::query()->updateOrCreate(
                 ['code' => 'WR-CORE'],
                 [
-                    'department_id' => $deptEng->id,
+                    'department_id' => $deptIt->id,
                     'name' => 'Pengembangan Portal Kerja',
                     'description' => 'Modernisasi alur operasional internal dan pencatatan kinerja tim.',
                     'status' => ProjectStatus::Active,
                     'start_date' => '2026-01-05',
+                    'end_date' => '2026-06-30',
+                ],
+            );
+
+            $projectFin = Project::query()->updateOrCreate(
+                ['code' => 'FIN-AUDIT'],
+                [
+                    'department_id' => $deptFinance->id,
+                    'name' => 'Rekonsiliasi Keuangan Triwulanan',
+                    'description' => 'Penutupan pembukuan dan verifikasi anggaran departemen.',
+                    'status' => ProjectStatus::Active,
+                    'start_date' => '2026-01-10',
                     'end_date' => '2026-06-30',
                 ],
             );
@@ -232,15 +296,43 @@ class DatabaseSeeder extends Seeder
                 ['project_id' => $project->id, 'employee_id' => $empDev->id],
                 ['project_role' => ProjectMember::ROLE_MEMBER],
             );
+            ProjectMember::query()->updateOrCreate(
+                ['project_id' => $projectFin->id, 'employee_id' => $empFinance->id],
+                ['project_role' => ProjectMember::ROLE_MEMBER],
+            );
 
-            $labelBackend = TaskLabel::query()->updateOrCreate(
-                ['name' => 'Backend'],
-                ['color' => '#1e3a5f'],
-            );
-            $labelUi = TaskLabel::query()->updateOrCreate(
-                ['name' => 'Antarmuka'],
-                ['color' => '#0369a1'],
-            );
+            $labelBackend = TaskLabel::query()->updateOrCreate(['name' => 'Backend'], ['color' => '#1e3a5f']);
+            $labelUi = TaskLabel::query()->updateOrCreate(['name' => 'Antarmuka'], ['color' => '#0369a1']);
+
+            if (! Task::query()->where('task_code', 'WR-100')->exists()) {
+                $taskDone = Task::query()->create([
+                    'project_id' => $project->id,
+                    'created_by' => $empManager->id,
+                    'task_code' => 'WR-100',
+                    'title' => 'Setup skema database & RBAC perusahaan',
+                    'description' => 'Menyiapkan struktur multi-company PostgreSQL dan seeder role.',
+                    'priority' => TaskPriority::High,
+                    'status' => TaskStatus::Done,
+                    'complexity' => TaskComplexity::Complex,
+                    'effort_points' => '20.00',
+                    'due_at' => '2026-03-15 17:00:00',
+                    'completed_at' => '2026-03-12 16:00:00',
+                ]);
+                $taskDone->labels()->sync([$labelBackend->id]);
+                TaskAssignment::query()->create([
+                    'task_id' => $taskDone->id,
+                    'employee_id' => $empDev->id,
+                    'contribution_points' => '20.00',
+                    'assigned_at' => '2026-01-10 09:00:00',
+                ]);
+                TaskWorklog::query()->create([
+                    'task_id' => $taskDone->id,
+                    'employee_id' => $empDev->id,
+                    'duration_minutes' => 360,
+                    'work_date' => '2026-03-12',
+                    'description' => 'Finalisasi migration dan verifikasi test.',
+                ]);
+            }
 
             if (! Task::query()->where('task_code', 'WR-101')->exists()) {
                 $task1 = Task::query()->create([
@@ -331,7 +423,7 @@ class DatabaseSeeder extends Seeder
                 ],
             );
 
-            foreach ([$empManager, $empDev] as $scheduledEmployee) {
+            foreach ([$empManager, $empDev, $empHr, $empFinance] as $scheduledEmployee) {
                 if (! EmployeeSchedule::query()->where('employee_id', $scheduledEmployee->id)->exists()) {
                     EmployeeSchedule::query()->create([
                         'employee_id' => $scheduledEmployee->id,
@@ -345,10 +437,7 @@ class DatabaseSeeder extends Seeder
             $today = now('Asia/Jakarta')->toDateString();
 
             Attendance::query()->updateOrCreate(
-                [
-                    'employee_id' => $empManager->id,
-                    'attendance_date' => $today,
-                ],
+                ['employee_id' => $empManager->id, 'attendance_date' => $today],
                 [
                     'check_in' => now('Asia/Jakarta')->setTime(8, 5)->setTimezone('UTC'),
                     'check_out' => now('Asia/Jakarta')->setTime(17, 10)->setTimezone('UTC'),
@@ -359,16 +448,24 @@ class DatabaseSeeder extends Seeder
             );
 
             Attendance::query()->updateOrCreate(
-                [
-                    'employee_id' => $empDev->id,
-                    'attendance_date' => $today,
-                ],
+                ['employee_id' => $empDev->id, 'attendance_date' => $today],
                 [
                     'check_in' => now('Asia/Jakarta')->setTime(8, 25)->setTimezone('UTC'),
                     'check_out' => now('Asia/Jakarta')->setTime(17, 15)->setTimezone('UTC'),
                     'status' => AttendanceStatus::Late,
                     'recorded_by' => $adminUser->id,
                     'notes' => 'Terlambat 10 menit melewati batas toleransi.',
+                ],
+            );
+
+            Attendance::query()->updateOrCreate(
+                ['employee_id' => $empFinance->id, 'attendance_date' => $today],
+                [
+                    'check_in' => now('Asia/Jakarta')->setTime(7, 55)->setTimezone('UTC'),
+                    'check_out' => now('Asia/Jakarta')->setTime(17, 0)->setTimezone('UTC'),
+                    'status' => AttendanceStatus::Present,
+                    'recorded_by' => $hrdUserA->id,
+                    'notes' => 'Hadir tepat waktu.',
                 ],
             );
 
@@ -399,7 +496,11 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            if (! AssessmentTemplate::query()->where('name', 'Evaluasi Kinerja Software Engineer')->exists()) {
+            $template = AssessmentTemplate::query()
+                ->where('name', 'Evaluasi Kinerja Software Engineer')
+                ->first();
+
+            if ($template === null) {
                 $template = AssessmentTemplate::query()->create([
                     'position_id' => $posEngineer->id,
                     'name' => 'Evaluasi Kinerja Software Engineer',
@@ -489,29 +590,90 @@ class DatabaseSeeder extends Seeder
                     'label' => 'Teladan',
                     'description' => 'Proaktif membimbing rekan dan menjaga kejelasan dokumentasi.',
                 ]);
+            }
 
-                AssessmentPeriod::query()->create([
-                    'template_id' => $template->id,
-                    'period_name' => 'Q1 2026',
+            $periodQ1 = AssessmentPeriod::query()->firstOrCreate(
+                ['template_id' => $template->id, 'period_name' => 'Q1 2026'],
+                [
                     'start_date' => '2026-01-01',
                     'end_date' => '2026-03-31',
                     'status' => AssessmentPeriodStatus::Locked,
-                ]);
-                AssessmentPeriod::query()->create([
-                    'template_id' => $template->id,
-                    'period_name' => 'Q2 2026',
+                ],
+            );
+
+            $periodQ2 = AssessmentPeriod::query()->firstOrCreate(
+                ['template_id' => $template->id, 'period_name' => 'Q2 2026'],
+                [
                     'start_date' => '2026-04-01',
                     'end_date' => '2026-06-30',
                     'status' => AssessmentPeriodStatus::Open,
+                ],
+            );
+
+            $template->loadMissing('categories.indicators');
+
+            // Isi penilaian terkunci + snapshot SAW untuk periode Q1 2026
+            if (! EmployeeAssessment::query()->where('employee_id', $empDev->id)->where('period_id', $periodQ1->id)->exists()) {
+                $lockedQ1 = EmployeeAssessment::query()->create([
+                    'employee_id' => $empDev->id,
+                    'period_id' => $periodQ1->id,
+                    'final_score' => '88.5000',
+                    'status' => AssessmentStatus::Locked,
+                ]);
+
+                $snapshotDetails = [];
+                foreach ($template->categories as $categoryModel) {
+                    foreach ($categoryModel->indicators as $indicatorModel) {
+                        $finalWeight = $indicatorModel->finalWeight($categoryModel->weight);
+                        $detail = AssessmentDetail::query()->create([
+                            'assessment_id' => $lockedQ1->id,
+                            'indicator_id' => $indicatorModel->id,
+                            'weight_snapshot' => $finalWeight,
+                            'raw_value' => '90.0000',
+                            'normalized_score' => '0.8850',
+                            'final_contribution' => bcmul(bcdiv((string) $finalWeight, '100', 8), '88.5000', 4),
+                        ]);
+
+                        $snapshotDetails[] = [
+                            'indicator_id' => $indicatorModel->id,
+                            'indicator_name' => $indicatorModel->name,
+                            'weight_snapshot' => (string) $finalWeight,
+                            'raw_value' => $detail->raw_value,
+                            'normalized_score' => $detail->normalized_score,
+                            'final_contribution' => $detail->final_contribution,
+                        ];
+                    }
+                }
+
+                AssessmentApproval::query()->create([
+                    'assessment_id' => $lockedQ1->id,
+                    'approver_id' => $hrdUserA->id,
+                    'decision' => AssessmentApprovalDecision::Approved,
+                    'notes' => 'Disetujui dan dikunci sebagai arsip triwulan Q1 2026.',
+                ]);
+
+                AssessmentCalculationRun::query()->create([
+                    'period_id' => $periodQ1->id,
+                    'assessment_id' => $lockedQ1->id,
+                    'triggered_by' => $adminUser->id,
+                    'formula_version' => 'saw-v1',
+                    'summary_inputs' => ['source' => 'demo_seeder', 'template_version' => $template->version],
+                    'run_at' => '2026-04-01 09:00:00',
+                ]);
+
+                AssessmentScoreSnapshot::query()->create([
+                    'assessment_id' => $lockedQ1->id,
+                    'snapshot_data' => [
+                        'final_score' => '88.5000',
+                        'status' => AssessmentStatus::Locked->value,
+                        'details' => $snapshotDetails,
+                    ],
+                    'locked_by' => $hrdUserA->id,
+                    'locked_at' => '2026-04-02 10:05:00',
                 ]);
             }
 
-            $periodQ2 = AssessmentPeriod::query()
-                ->where('period_name', 'Q2 2026')
-                ->with('template.categories.indicators')
-                ->first();
-
-            if ($periodQ2 !== null && ! EmployeeAssessment::query()->where('employee_id', $empDev->id)->where('period_id', $periodQ2->id)->exists()) {
+            if (! EmployeeAssessment::query()->where('employee_id', $empDev->id)->where('period_id', $periodQ2->id)->exists()) {
                 $assessmentDev = EmployeeAssessment::query()->create([
                     'employee_id' => $empDev->id,
                     'period_id' => $periodQ2->id,
@@ -519,7 +681,7 @@ class DatabaseSeeder extends Seeder
                     'status' => AssessmentStatus::Draft,
                 ]);
 
-                foreach ($periodQ2->template->categories as $categoryModel) {
+                foreach ($template->categories as $categoryModel) {
                     foreach ($categoryModel->indicators as $indicatorModel) {
                         AssessmentDetail::query()->create([
                             'assessment_id' => $assessmentDev->id,
@@ -532,30 +694,144 @@ class DatabaseSeeder extends Seeder
         });
     }
 
-    private function seedCompanyB(Company $companyB, User $superAdminUser): void
+    private function seedCompanyB(Company $companyB, User $superAdminUser, User $hrdUserB, User $empUserB): void
     {
-        app(CompanyContext::class)->runAs($companyB, function () use ($superAdminUser): void {
-            $deptOps = Department::query()->updateOrCreate(
-                ['code' => 'OPS'],
-                ['name' => 'Operasional', 'parent_id' => null],
+        app(CompanyContext::class)->runAs($companyB, function () use ($superAdminUser, $hrdUserB, $empUserB): void {
+            $deptHrd = Department::query()->updateOrCreate(
+                ['code' => 'HRD'],
+                ['name' => 'HRD', 'parent_id' => null],
             );
 
-            $posStaff = Position::query()->updateOrCreate(
-                ['code' => 'OPS-STF'],
-                ['name' => 'Staf Operasional', 'description' => 'Menangani operasional harian perusahaan.'],
+            $deptMarketing = Department::query()->updateOrCreate(
+                ['code' => 'MKT'],
+                ['name' => 'Marketing', 'parent_id' => null],
             );
 
-            $empB = Employee::query()->updateOrCreate(
+            $posHrMgr = Position::query()->updateOrCreate(
+                ['code' => 'HR-MGR'],
+                ['name' => 'Manajer HRD', 'description' => 'Mengelola SDM dan penilaian kinerja PT Samudera Karya.'],
+            );
+
+            $posMarketing = Position::query()->updateOrCreate(
+                ['code' => 'MKT-SPEC'],
+                ['name' => 'Spesialis Marketing', 'description' => 'Menjalankan kampanye akuisisi pelanggan dan brand.'],
+            );
+
+            $empRina = Employee::query()->updateOrCreate(
                 ['employee_number' => 'SMK-001'],
                 [
                     'user_id' => $superAdminUser->id,
                     'name' => 'Rina Wijaya',
-                    'department_id' => $deptOps->id,
-                    'position_id' => $posStaff->id,
+                    'department_id' => $deptHrd->id,
+                    'position_id' => $posHrMgr->id,
                     'join_date' => '2023-07-01',
                     'employment_status' => Employee::STATUS_ACTIVE,
                 ],
             );
+
+            $empNadia = Employee::query()->updateOrCreate(
+                ['employee_number' => 'SMK-002'],
+                [
+                    'user_id' => $hrdUserB->id,
+                    'name' => 'Nadia Putri',
+                    'department_id' => $deptHrd->id,
+                    'position_id' => $posHrMgr->id,
+                    'join_date' => '2024-01-10',
+                    'employment_status' => Employee::STATUS_ACTIVE,
+                ],
+            );
+
+            $empFajar = Employee::query()->updateOrCreate(
+                ['employee_number' => 'SMK-003'],
+                [
+                    'user_id' => $empUserB->id,
+                    'name' => 'Fajar Nugroho',
+                    'department_id' => $deptMarketing->id,
+                    'position_id' => $posMarketing->id,
+                    'join_date' => '2024-04-15',
+                    'employment_status' => Employee::STATUS_ACTIVE,
+                ],
+            );
+
+            if (! EmployeeSupervisor::query()->where('employee_id', $empFajar->id)->exists()) {
+                EmployeeSupervisor::query()->create([
+                    'employee_id' => $empFajar->id,
+                    'supervisor_id' => $empNadia->id,
+                    'effective_from' => '2024-04-15',
+                    'effective_until' => null,
+                ]);
+            }
+
+            $projectB = Project::query()->updateOrCreate(
+                ['code' => 'SMK-CAMP'],
+                [
+                    'department_id' => $deptMarketing->id,
+                    'name' => 'Kampanye Produk Nasional Q1–Q2',
+                    'description' => 'Eksekusi materi promosi digital dan pelaporan prospek.',
+                    'status' => ProjectStatus::Active,
+                    'start_date' => '2026-01-05',
+                    'end_date' => '2026-06-30',
+                ],
+            );
+
+            ProjectMember::query()->updateOrCreate(
+                ['project_id' => $projectB->id, 'employee_id' => $empNadia->id],
+                ['project_role' => ProjectMember::ROLE_LEAD],
+            );
+            ProjectMember::query()->updateOrCreate(
+                ['project_id' => $projectB->id, 'employee_id' => $empFajar->id],
+                ['project_role' => ProjectMember::ROLE_MEMBER],
+            );
+
+            if (! Task::query()->where('task_code', 'SMK-101')->exists()) {
+                $taskB1 = Task::query()->create([
+                    'project_id' => $projectB->id,
+                    'created_by' => $empNadia->id,
+                    'task_code' => 'SMK-101',
+                    'title' => 'Rilis materi kampanye digital Q1',
+                    'description' => 'Publikasi kampanye lintas kanal dan rekap konversi Q1.',
+                    'priority' => TaskPriority::High,
+                    'status' => TaskStatus::Done,
+                    'complexity' => TaskComplexity::Moderate,
+                    'effort_points' => '15.00',
+                    'due_at' => '2026-03-20 17:00:00',
+                    'completed_at' => '2026-03-18 15:30:00',
+                ]);
+                TaskAssignment::query()->create([
+                    'task_id' => $taskB1->id,
+                    'employee_id' => $empFajar->id,
+                    'contribution_points' => '15.00',
+                    'assigned_at' => '2026-01-12 09:00:00',
+                ]);
+                TaskWorklog::query()->create([
+                    'task_id' => $taskB1->id,
+                    'employee_id' => $empFajar->id,
+                    'duration_minutes' => 240,
+                    'work_date' => '2026-03-18',
+                    'description' => 'Penyelesaian laporan performa kampanye Q1.',
+                ]);
+            }
+
+            if (! Task::query()->where('task_code', 'SMK-102')->exists()) {
+                $taskB2 = Task::query()->create([
+                    'project_id' => $projectB->id,
+                    'created_by' => $empNadia->id,
+                    'task_code' => 'SMK-102',
+                    'title' => 'Evaluasi vendor media Q2',
+                    'description' => 'Membandingkan biaya dan jangkauan vendor media.',
+                    'priority' => TaskPriority::Medium,
+                    'status' => TaskStatus::InProgress,
+                    'complexity' => TaskComplexity::Simple,
+                    'effort_points' => '10.00',
+                    'due_at' => now()->addDays(10),
+                ]);
+                TaskAssignment::query()->create([
+                    'task_id' => $taskB2->id,
+                    'employee_id' => $empFajar->id,
+                    'contribution_points' => '10.00',
+                    'assigned_at' => now()->subDays(1),
+                ]);
+            }
 
             $scheduleB = WorkSchedule::query()->updateOrCreate(
                 ['name' => 'Reguler Cabang'],
@@ -566,12 +842,155 @@ class DatabaseSeeder extends Seeder
                 ],
             );
 
-            if (! EmployeeSchedule::query()->where('employee_id', $empB->id)->exists()) {
-                EmployeeSchedule::query()->create([
-                    'employee_id' => $empB->id,
-                    'work_schedule_id' => $scheduleB->id,
-                    'effective_from' => '2026-01-01',
-                    'effective_until' => null,
+            foreach ([$empRina, $empNadia, $empFajar] as $empB) {
+                if (! EmployeeSchedule::query()->where('employee_id', $empB->id)->exists()) {
+                    EmployeeSchedule::query()->create([
+                        'employee_id' => $empB->id,
+                        'work_schedule_id' => $scheduleB->id,
+                        'effective_from' => '2026-01-01',
+                        'effective_until' => null,
+                    ]);
+                }
+            }
+
+            $today = now('Asia/Jakarta')->toDateString();
+
+            Attendance::query()->updateOrCreate(
+                ['employee_id' => $empNadia->id, 'attendance_date' => $today],
+                [
+                    'check_in' => now('Asia/Jakarta')->setTime(8, 55)->setTimezone('UTC'),
+                    'check_out' => now('Asia/Jakarta')->setTime(18, 5)->setTimezone('UTC'),
+                    'status' => AttendanceStatus::Present,
+                    'recorded_by' => $hrdUserB->id,
+                    'notes' => 'Hadir tepat waktu.',
+                ],
+            );
+
+            Attendance::query()->updateOrCreate(
+                ['employee_id' => $empFajar->id, 'attendance_date' => $today],
+                [
+                    'check_in' => now('Asia/Jakarta')->setTime(9, 20)->setTimezone('UTC'),
+                    'check_out' => now('Asia/Jakarta')->setTime(18, 10)->setTimezone('UTC'),
+                    'status' => AttendanceStatus::Late,
+                    'recorded_by' => $hrdUserB->id,
+                    'notes' => 'Terlambat 10 menit.',
+                ],
+            );
+
+            $templateB = AssessmentTemplate::query()
+                ->where('name', 'Evaluasi Kinerja Marketing')
+                ->first();
+
+            if ($templateB === null) {
+                $templateB = AssessmentTemplate::query()->create([
+                    'position_id' => $posMarketing->id,
+                    'name' => 'Evaluasi Kinerja Marketing',
+                    'version' => 1,
+                    'total_weight' => '100.00',
+                    'status' => TemplateStatus::Active,
+                ]);
+
+                $catCampaign = AssessmentCategory::query()->create([
+                    'template_id' => $templateB->id,
+                    'name' => 'Eksekusi Kampanye & Disiplin',
+                    'weight' => '100.00',
+                ]);
+
+                $indOnTimeB = AssessmentIndicator::query()->create([
+                    'category_id' => $catCampaign->id,
+                    'name' => 'Ketepatan Waktu Task Marketing',
+                    'source_type' => IndicatorSourceType::Automatic,
+                    'calculation_type' => 'task_on_time_rate',
+                    'criterion_type' => CriterionType::Benefit,
+                    'weight' => '60.00',
+                ]);
+                AssessmentFormulaConfig::query()->create([
+                    'indicator_id' => $indOnTimeB->id,
+                    'calculator_key' => 'task_on_time_rate',
+                ]);
+
+                $indAttendanceB = AssessmentIndicator::query()->create([
+                    'category_id' => $catCampaign->id,
+                    'name' => 'Tingkat Kehadiran Marketing',
+                    'source_type' => IndicatorSourceType::Automatic,
+                    'calculation_type' => 'attendance_rate',
+                    'criterion_type' => CriterionType::Benefit,
+                    'weight' => '40.00',
+                ]);
+                AssessmentFormulaConfig::query()->create([
+                    'indicator_id' => $indAttendanceB->id,
+                    'calculator_key' => 'attendance_rate',
+                ]);
+            }
+
+            $periodBQ1 = AssessmentPeriod::query()->firstOrCreate(
+                ['template_id' => $templateB->id, 'period_name' => 'Q1 2026'],
+                [
+                    'start_date' => '2026-01-01',
+                    'end_date' => '2026-03-31',
+                    'status' => AssessmentPeriodStatus::Locked,
+                ],
+            );
+
+            $templateB->loadMissing('categories.indicators');
+
+            if (! EmployeeAssessment::query()->where('employee_id', $empFajar->id)->where('period_id', $periodBQ1->id)->exists()) {
+                $lockedB = EmployeeAssessment::query()->create([
+                    'employee_id' => $empFajar->id,
+                    'period_id' => $periodBQ1->id,
+                    'final_score' => '92.0000',
+                    'status' => AssessmentStatus::Locked,
+                ]);
+
+                $snapshotB = [];
+                foreach ($templateB->categories as $categoryModel) {
+                    foreach ($categoryModel->indicators as $indicatorModel) {
+                        $finalWeight = $indicatorModel->finalWeight($categoryModel->weight);
+                        $detail = AssessmentDetail::query()->create([
+                            'assessment_id' => $lockedB->id,
+                            'indicator_id' => $indicatorModel->id,
+                            'weight_snapshot' => $finalWeight,
+                            'raw_value' => '92.0000',
+                            'normalized_score' => '0.9200',
+                            'final_contribution' => bcmul(bcdiv((string) $finalWeight, '100', 8), '92.0000', 4),
+                        ]);
+
+                        $snapshotB[] = [
+                            'indicator_id' => $indicatorModel->id,
+                            'indicator_name' => $indicatorModel->name,
+                            'weight_snapshot' => (string) $finalWeight,
+                            'raw_value' => $detail->raw_value,
+                            'normalized_score' => $detail->normalized_score,
+                            'final_contribution' => $detail->final_contribution,
+                        ];
+                    }
+                }
+
+                AssessmentApproval::query()->create([
+                    'assessment_id' => $lockedB->id,
+                    'approver_id' => $hrdUserB->id,
+                    'decision' => AssessmentApprovalDecision::Approved,
+                    'notes' => 'Penilaian Q1 2026 Marketing disetujui & dikunci.',
+                ]);
+
+                AssessmentCalculationRun::query()->create([
+                    'period_id' => $periodBQ1->id,
+                    'assessment_id' => $lockedB->id,
+                    'triggered_by' => $hrdUserB->id,
+                    'formula_version' => 'saw-v1',
+                    'summary_inputs' => ['source' => 'demo_seeder', 'template_version' => $templateB->version],
+                    'run_at' => '2026-04-01 10:00:00',
+                ]);
+
+                AssessmentScoreSnapshot::query()->create([
+                    'assessment_id' => $lockedB->id,
+                    'snapshot_data' => [
+                        'final_score' => '92.0000',
+                        'status' => AssessmentStatus::Locked->value,
+                        'details' => $snapshotB,
+                    ],
+                    'locked_by' => $hrdUserB->id,
+                    'locked_at' => '2026-04-02 11:05:00',
                 ]);
             }
         });

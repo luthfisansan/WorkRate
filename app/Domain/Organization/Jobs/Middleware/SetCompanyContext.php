@@ -4,6 +4,7 @@ namespace App\Domain\Organization\Jobs\Middleware;
 
 use App\Domain\Organization\Exceptions\MissingCompanyContextException;
 use App\Domain\Organization\Services\CompanyContext;
+use App\Domain\Organization\Services\PostgresRlsManager;
 use Closure;
 
 class SetCompanyContext
@@ -19,11 +20,19 @@ class SetCompanyContext
         }
 
         $impersonating = (bool) ($job->impersonatingCompany ?? false);
+        $contextUserId = isset($job->contextUserId) ? (int) $job->contextUserId : null;
+        $rlsManager = app(PostgresRlsManager::class);
 
-        app(CompanyContext::class)->runAs(
-            (int) $companyId,
-            static fn () => $next($job),
-            $impersonating,
-        );
+        $rlsManager->setUser($contextUserId);
+
+        try {
+            app(CompanyContext::class)->runAs(
+                (int) $companyId,
+                static fn () => $next($job),
+                $impersonating,
+            );
+        } finally {
+            $rlsManager->reset();
+        }
     }
 }

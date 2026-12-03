@@ -57,6 +57,12 @@ class EmployeeAssessmentPolicy
             return false;
         }
 
+        if ($assessment->relationLoaded('evaluations')) {
+            return ! $assessment->evaluations->contains(
+                static fn ($evaluation): bool => (int) $evaluation->evaluator_id === (int) $user->id,
+            );
+        }
+
         return ! $assessment->evaluations()->where('evaluator_id', $user->id)->exists();
     }
 

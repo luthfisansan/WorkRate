@@ -61,7 +61,7 @@ class StoreCompanyMemberRequest extends FormRequest
                 'nullable',
                 'string',
                 'confirmed',
-                Password::min(8),
+                Password::defaults(),
             ],
             'existing_email' => [
                 'required_if:mode,existing_user',

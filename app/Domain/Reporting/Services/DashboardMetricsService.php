@@ -325,6 +325,7 @@ class DashboardMetricsService
         $subordinateRows = [];
         $monthStart = $now->startOfMonth()->toDateString();
         $monthEnd = $now->endOfMonth()->toDateString();
+        $workSummaries = $this->workSummaryService->forEmployeesInRange($subordinateIds, $monthStart, $monthEnd);
 
         foreach ($subordinates as $subordinate) {
             $att = $attendanceSummaries[$subordinate->id] ?? null;
@@ -334,7 +335,10 @@ class DashboardMetricsService
             $teamAttendanceTotals['leave_days'] += (int) ($att['leave_days'] ?? 0);
             $teamAttendanceTotals['approved_overtime_minutes'] += (int) ($att['approved_overtime_minutes'] ?? 0);
 
-            $work = $this->workSummaryService->forEmployeeInRange($subordinate->id, $monthStart, $monthEnd);
+            $work = $workSummaries[$subordinate->id] ?? [
+                'completed_tasks_count' => 0,
+                'on_time_rate' => '0.0000',
+            ];
             $latestScore = $latestScoresByEmployee->get($subordinate->id)?->first();
 
             $subordinateRows[] = [

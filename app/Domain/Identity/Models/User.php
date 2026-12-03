@@ -4,6 +4,7 @@ namespace App\Domain\Identity\Models;
 
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Organization\Models\Company;
+use App\Domain\Organization\Services\CompanyContext;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -102,9 +103,7 @@ class User extends Authenticatable
 
     public function employeeInActiveCompany(): ?Employee
     {
-        return Employee::query()
-            ->where('user_id', $this->id)
-            ->first();
+        return app(CompanyContext::class)->employeeForUser($this);
     }
 
     protected static function newFactory(): UserFactory

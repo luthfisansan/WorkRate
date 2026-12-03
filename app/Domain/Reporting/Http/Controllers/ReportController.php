@@ -123,7 +123,6 @@ class ReportController extends Controller
         $parameters = $this->validateReportParameters($request, $reportType);
 
         $report = GeneratedReport::query()->create([
-            'company_id' => $company->id,
             'user_id' => $user->id,
             'report_type' => $reportType,
             'parameters' => $parameters,

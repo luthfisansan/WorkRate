@@ -175,6 +175,19 @@ class Employee extends Model
         $start = $startDate instanceof CarbonInterface ? $startDate->toDateString() : substr($startDate, 0, 10);
         $end = $endDate instanceof CarbonInterface ? $endDate->toDateString() : substr($endDate, 0, 10);
 
+        if ($this->relationLoaded('supervisorAssignments')) {
+            return $this->supervisorAssignments->contains(function (EmployeeSupervisor $assignment) use ($supervisorId, $start, $end): bool {
+                if ((int) $assignment->supervisor_id !== $supervisorId) {
+                    return false;
+                }
+
+                $from = $assignment->effective_from->toDateString();
+                $until = $assignment->effective_until?->toDateString();
+
+                return $from <= $end && ($until === null || $until >= $start);
+            });
+        }
+
         return $this->supervisorAssignments()
             ->where('supervisor_id', $supervisorId)
             ->whereDate('effective_from', '<=', $end)
@@ -225,6 +238,16 @@ class Employee extends Model
         $timezone = app(CompanyContext::class)->company()?->timezone ?? 'Asia/Jakarta';
 
         return CarbonImmutable::now($timezone)->toDateString();
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (): void {
+            app(CompanyContext::class)->forgetEmployeeCache();
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     protected static function newFactory(): EmployeeFactory

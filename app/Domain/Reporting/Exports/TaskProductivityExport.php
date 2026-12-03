@@ -53,23 +53,25 @@ class TaskProductivityExport extends DefaultValueBinder implements FromArray, Sh
             ->get();
 
         $workSummaryService = app(WorkSummaryService::class);
+        $employeeIds = $employees->pluck('id')->map(static fn (mixed $id): int => (int) $id)->values()->all();
+        $summaries = $workSummaryService->forEmployeesInRange($employeeIds, $this->startDate, $this->endDate);
         $rows = [];
 
         foreach ($employees as $employee) {
-            $summary = $workSummaryService->forEmployeeInRange($employee->id, $this->startDate, $this->endDate);
+            $summary = $summaries[$employee->id] ?? null;
 
             $rows[] = ExcelFormulaSanitizer::sanitizeRow([
                 (string) ($employee->employee_number ?? '-'),
                 (string) $employee->name,
                 (string) ($employee->department?->name ?? '-'),
                 (string) ($employee->position?->name ?? '-'),
-                (int) $summary['completed_tasks_count'],
-                (int) $summary['on_time_tasks_count'],
-                round((float) $summary['on_time_rate'], 2),
-                round((float) $summary['completed_contribution_points'], 2),
-                (int) $summary['approved_reviews_count'],
-                (int) $summary['rework_reviews_count'],
-                round((float) $summary['rework_rate'], 2),
+                (int) ($summary['completed_tasks_count'] ?? 0),
+                (int) ($summary['on_time_tasks_count'] ?? 0),
+                round((float) ($summary['on_time_rate'] ?? 0), 2),
+                round((float) ($summary['completed_contribution_points'] ?? 0), 2),
+                (int) ($summary['approved_reviews_count'] ?? 0),
+                (int) ($summary['rework_reviews_count'] ?? 0),
+                round((float) ($summary['rework_rate'] ?? 0), 2),
             ]);
         }
 
