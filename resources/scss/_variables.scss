@@ -1,0 +1,85 @@
+// Token desain WorkRate — satu sumber kebenaran untuk Bootstrap 5 & komponen kustom
+
+// Palet netral bertingkat (8 langkah)
+$wr-gray-50: #f8fafc;
+$wr-gray-100: #f1f5f9;
+$wr-gray-200: #e2e8f0;
+$wr-gray-300: #cbd5e1;
+$wr-gray-400: #94a3b8;
+$wr-gray-500: #64748b;
+$wr-gray-700: #334155;
+$wr-gray-900: #0f172a;
+
+// Aksen tunggal (biru dongker) & 4 warna semantik (kontras >= WCAG AA)
+$primary: #1e3a5f;
+$secondary: $wr-gray-700;
+$success: #15803d;
+$warning: #b45309;
+$danger: #b91c1c;
+$info: #0369a1;
+$light: $wr-gray-100;
+$dark: $wr-gray-900;
+
+// Latar & teks utama
+$body-bg: $wr-gray-50;
+$body-color: $wr-gray-900;
+$text-muted: $wr-gray-500;
+$border-color: $wr-gray-200;
+$border-color-translucent: rgba($wr-gray-900, 0.12);
+
+// Tipografi
+$font-family-sans-serif: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+$font-size-base: 0.9375rem; // 15px
+$font-size-sm: 0.8125rem; // 13px
+$line-height-base: 1.5;
+$headings-font-weight: 600;
+$headings-color: $wr-gray-900;
+
+// Dua nilai radius saja: kecil (input & badge) dan sedang (kartu & modal)
+$wr-radius-sm: 0.25rem;
+$wr-radius-md: 0.5rem;
+
+$border-radius: $wr-radius-sm;
+$border-radius-sm: $wr-radius-sm;
+$border-radius-lg: $wr-radius-md;
+$border-radius-xl: $wr-radius-md;
+$border-radius-pill: 50rem;
+
+$input-border-radius: $wr-radius-sm;
+$input-border-radius-sm: $wr-radius-sm;
+$input-border-radius-lg: $wr-radius-sm;
+$btn-border-radius: $wr-radius-sm;
+$btn-border-radius-sm: $wr-radius-sm;
+$btn-border-radius-lg: $wr-radius-sm;
+$badge-border-radius: $wr-radius-sm;
+$card-border-radius: $wr-radius-md;
+$modal-content-border-radius: $wr-radius-md;
+$alert-border-radius: $wr-radius-md;
+
+// Minim bayangan: pisahkan elemen dengan garis tipis
+$enable-shadows: false;
+$box-shadow: none;
+$box-shadow-sm: none;
+$box-shadow-lg: 0 4px 16px rgba($wr-gray-900, 0.08);
+$card-box-shadow: none;
+$card-border-color: $border-color;
+$card-cap-bg: #ffffff;
+$card-bg: #ffffff;
+
+// Input & tombol: target klik minimal 32px, fokus jelas
+$input-bg: #ffffff;
+$input-border-color: $wr-gray-300;
+$input-focus-border-color: $primary;
+$input-focus-box-shadow: 0 0 0 0.2rem rgba($primary, 0.18);
+$btn-focus-box-shadow: 0 0 0 0.2rem rgba($primary, 0.2);
+
+// Tabel padat informasi
+$table-cell-padding-y: 0.5rem;
+$table-cell-padding-x: 0.75rem;
+$table-border-color: $wr-gray-200;
+$table-striped-bg: $wr-gray-50;
+$table-hover-bg: $wr-gray-100;
+
+// Variabel tata letak WorkRate
+$wr-sidebar-width: 256px;
+$wr-topbar-height: 56px;
